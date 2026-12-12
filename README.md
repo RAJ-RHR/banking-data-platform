@@ -1,18 +1,5 @@
 # Databricks Banking Data Platform
 
-![Databricks banking pipeline architecture](./databricks-banking-architecture.png)
-
-**Personal project**
-
-I built a Databricks-only pipeline that turns synthetic banking transactions into reporting tables and rule-based fraud alerts.
-
-Each daily run generates 700 synthetic events, including five controlled fraud scenarios. Databricks Auto Loader ingests new files into Bronze, Silver appends unseen event IDs, and a Delta MERGE preserves fraud-alert history without duplicating existing alerts. Gold tables support transaction analysis and a dashboard with 7-, 15-, and 30-day reporting windows.
-
-One design choice I wanted to demonstrate: rerunning a pipeline shouldn’t duplicate transactions or overwrite past alerts.
-
-**Stack:** Databricks, PySpark, Delta Lake, Auto Loader, Databricks SQL  
-**GitHub:** https://github.com/RAJ-RHR/banking-data-platform
-
 This repository is a Databricks-only synthetic banking analytics project. It generates demo banking events inside Databricks, loads them incrementally through Bronze and Silver Delta tables, builds Gold reporting marts, detects fraud, and refreshes a consolidated dashboard. No real customer data or credentials are included.
 
 ## Architecture

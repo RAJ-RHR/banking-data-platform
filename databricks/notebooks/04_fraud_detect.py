@@ -23,10 +23,11 @@ customer_name_expr = F.coalesce(
     F.col("payload")["customer_name"],
     F.element_at(fallback_names, (F.pmod(F.hash(F.col("customer_id")), F.lit(10)) + F.lit(1)).cast("int")),
 )
+normalized_customer_id_expr = F.regexp_replace(F.col("customer_id"), "(?i)_CUS_", "_CUST_")
 customer_display_id_expr = F.concat(
     F.regexp_replace(customer_name_expr, " ", "_"),
     F.lit("_"),
-    F.col("customer_id"),
+    normalized_customer_id_expr,
 )
 risk_score = (
     F.when(F.col("amount_paise") >= 1000000, F.lit(75)).otherwise(F.lit(0))
@@ -74,7 +75,9 @@ if spark.catalog.tableExists(alert_table):
 else:
     alerts.write.format("delta").mode("overwrite").saveAsTable(alert_table)
 
-# Migrate older alert rows that still contain the raw CUST_* identifier.
+# Migrate older alert rows that still contain the raw CUST_* identifier and
+# normalize the legacy `_CUS_` spelling that was present in early dashboard
+# data. This keeps every reporting-facing table on one ID contract.
 # The raw ID remains available in Silver for deduplication, while every
 # reporting-facing layer uses the same human-readable name_CUST_* format.
 customer_id_mapping = (
@@ -94,12 +97,29 @@ spark.sql(f"""
       target.customer_name = source.customer_name
 """)
 
+spark.sql(f"""
+    UPDATE {alert_table}
+    SET customer_id = regexp_replace(customer_id, '(?i)_CUS_', '_CUST_')
+    WHERE customer_id RLIKE '(?i)_CUS_'
+""")
+
 # Dashboard-ready fraud model: latest pipeline's high-risk alerts plus date
 # windows that can be used as global 7/15/30 day filters on every visual.
+alert_history = spark.read.table(alert_table)
+alert_columns = set(alert_history.columns)
+if "event_time" in alert_columns:
+    alert_date_expr = F.to_date("event_time")
+elif "event_date" in alert_columns:
+    alert_date_expr = F.to_date("event_date")
+else:
+    alert_date_expr = F.to_date("detection_timestamp")
+if "detection_timestamp" not in alert_columns:
+    alert_history = alert_history.withColumn("detection_timestamp", F.current_timestamp())
+
 all_alerts = (
-    spark.read.table(alert_table)
-    .withColumn("event_date", F.to_date("event_time"))
-    .withColumn("days_ago", F.datediff(F.current_date(), F.to_date("event_time")))
+    alert_history
+    .withColumn("event_date", alert_date_expr)
+    .withColumn("days_ago", F.datediff(F.current_date(), F.col("event_date")))
     .withColumn("in_last_7_days", F.col("days_ago").between(0, 6))
     .withColumn("in_last_15_days", F.col("days_ago").between(0, 14))
     .withColumn("in_last_30_days", F.col("days_ago").between(0, 29))
