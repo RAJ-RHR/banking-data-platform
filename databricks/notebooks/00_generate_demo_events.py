@@ -34,7 +34,11 @@ events = (
     .withColumn("transaction_id", F.concat(F.lit("DBX_TX_"), F.lit(run_id), F.lit("_"), F.col("event_number")))
     .withColumn("account_id", F.concat(F.lit("ACC_"), (F.col("event_number") % 65000).cast("string")))
     .withColumn("customer_id", F.concat(F.lit("CUST_"), (F.col("event_number") % 50000).cast("string")))
-    .withColumn("customer_name", F.concat(F.array(*[F.lit(name) for name in customer_first_names])[F.col("event_number") % len(customer_first_names)], F.lit(" "), F.array(*[F.lit(name) for name in customer_last_names])[(F.col("event_number") / len(customer_first_names)).cast("long") % len(customer_last_names)]))
+    .withColumn("customer_name", F.concat(
+        F.element_at(F.array(*[F.lit(name) for name in customer_first_names]), ((F.col("event_number") % len(customer_first_names)) + 1).cast("int")),
+        F.lit(" "),
+        F.element_at(F.array(*[F.lit(name) for name in customer_last_names]), (((F.col("event_number") / len(customer_first_names)).cast("int") % len(customer_last_names)) + 1).cast("int")),
+    ))
     .withColumn("event_time", F.date_format(F.current_timestamp(), "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"))
     .withColumn("amount_paise", F.when(F.col("event_number") < 5, F.lit(1250000)).otherwise((F.col("event_number") % 250000) + 1000))
     .withColumn("status", F.when(F.col("event_number") < 4, F.lit("FAILED")).otherwise(F.lit("SUCCESS")))
@@ -82,3 +86,4 @@ envelope = F.struct(
     .text(output_path))
 
 print(f"Generated {events_per_run} events, including 5 controlled fraud events, at {output_path}")
+

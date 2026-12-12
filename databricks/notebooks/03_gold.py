@@ -29,3 +29,4 @@ fact_transactions.write.format("delta").mode("overwrite").option("overwriteSchem
 (fact_transactions.groupBy("customer_id", "customer_name")
     .agg(count("transaction_id").alias("transaction_count"), spark_sum("amount_inr").alias("transaction_value_inr"), avg("amount_inr").alias("avg_transaction_value_inr"))
     .write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{gold_schema}.customer_risk_summary"))
+
