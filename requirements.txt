@@ -1,5 +1,2 @@
-python-dotenv>=1.0,<2
-kafka-python>=2.0,<3
-pytest>=8,<9
-pytest-cov>=5,<6
-PyYAML>=6,<7
+# Databricks Runtime supplies Apache Spark and Delta Lake.
+# This Databricks-only project has no local pip or Kafka dependency.

@@ -73,4 +73,3 @@ print(
     f"Source={landing_path}; Table={bronze_table}; "
     f"Checkpoint={checkpoint_root.rstrip('/')}/bronze-autoloader-checkpoint"
 )
-

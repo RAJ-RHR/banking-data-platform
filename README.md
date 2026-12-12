@@ -1,94 +1,77 @@
-# Real-Time Banking Data Platform & Fraud Detection
+# Databricks Banking Data Platform
 
-This is a small, end-to-end banking data platform built for learning and demos. It generates synthetic Indian banking activity, moves events through Kafka or a Databricks landing volume, applies fraud rules, and exposes reporting tables for a dashboard. No real customer or banking data is used.
+This repository is a Databricks-only synthetic banking analytics project. It generates demo banking events inside Databricks, loads them incrementally through Bronze and Silver Delta tables, builds Gold reporting marts, detects fraud, and refreshes a consolidated dashboard. No real customer data or credentials are included.
 
-The project has two supported paths:
+## Architecture
 
-- Local path: SQLite -> Kafka/KRaft -> landing files -> local fraud detection and reconciliation.
-- Databricks path: scheduled event generation -> Auto Loader Bronze -> Silver -> Gold/fraud -> dashboard refresh and email subscription.
+```text
+Databricks event generator
+        |
+        v
+Landing Volume (NDJSON)
+        |
+        v
+Bronze Auto Loader + idempotent Delta merge
+        |
+        v
+Silver incremental transaction table
+        |
+        +--> Gold transaction and customer-risk marts
+        +--> Incremental fraud alerts
+        +--> Dashboard activity and recent-risk marts
+        |
+        v
+Published dashboard + scheduled email snapshot
+```
 
-The Databricks path is the one currently configured in the workspace.
-
-## Phase 1 environment assessment
-
-Assessment completed on 2026-12-12:
-
-| Component | Result |
-|---|---|
-| OS | Windows 11 64-bit, build 26320 |
-| Memory | 7.84 GB RAM |
-| Free disk | Approximately 103 GB on C: |
-| Python | 3.12.6 at `C:\Python312\python.exe` |
-| Git | 2.34.1 |
-| VS Code | 1.150.0 |
-| PowerShell | 7.6.9 |
-| Java | Not usable; `javapath` points to a missing executable |
-| Kafka | Not installed/detected |
-| Docker | Not installed; only an empty `C:\Program Files\Docker` folder was detected |
-| Power BI Desktop | Not detected |
-| Databricks | Requires user sign-in and workspace inspection |
-
-The repository was initially empty apart from Git metadata. Ports 9092, 9093, 8080, 443, and 5000 were free during the audit.
-
-## Installation and local run
-
-1. Create the project virtual environment and install `requirements.txt`.
-2. Copy `.env.example` to `.env` if you are running the local simulator.
-3. Initialize SQLite and generate historical data with the commands in `docs/RUNBOOK.md`.
-4. Start Kafka, the publisher, and the landing bridge only when you want to exercise the local path.
-5. Run the tests with `..venv\Scripts\python.exe -m pytest -q`.
-
-The Databricks notebooks are uploaded separately because workspace paths, volumes, and credentials belong to the Databricks account, not to Git.
-
-## Safety and cost boundaries
-
-- All generated data is synthetic.
-- No local Kafka listener is exposed beyond localhost.
-- Secrets are read from environment variables and never committed.
-- No paid cloud resources are created by this repository.
-- Historical generation is batch-oriented and uses SQLite transactions to respect the 8 GB RAM limit.
-
-See `docs/SETUP.md` for the executable setup path and `docs/ARCHITECTURE.md` for the local-to-cloud design.
-
-## Verified local path
-
-The implemented local path has been smoke-tested with a small synthetic dataset: SQLite source state -> Kafka 4.4.0 KRaft -> 8 landed NDJSON events -> 11 idempotent fraud alerts -> reconciliation `PASS`. Run the full suite with `.\.venv\Scripts\python.exe -m pytest -q`.
-
-The default historical load has also been executed successfully: 50,000 customers, 65,000 accounts, 500,000 transactions, 30,000 cards, 10,000 loans, 80,000 beneficiaries, 100 branches, and 50,000 KYC records. SQLite foreign-key checks returned zero violations and zero negative balances; the database is approximately 172 MB.
-
-## Automated Databricks pipeline
-
-The configured job is named `banking_hourly_pipeline` for backward compatibility, but it is scheduled once per day at **10:00 AM Asia/Kolkata (IST)**. It is not an hourly trigger.
-
-The task flow is:
+The configured job is named `banking_hourly_pipeline` for compatibility, but it runs once daily at **10:00 AM IST**. Its task flow is:
 
 `generate_events -> bronze_ingest -> silver_transform -> {fraud_detect, gold_marts} -> dashboard_refresh`
 
-Each daily run generates 700 synthetic events, including five deliberate high-value fraud test events. Customer names are deterministic synthetic Indian names such as `Aditi Sharma` and `Rahul Mehta`; they are not scraped or copied from real people. Existing SQLite customer rows can be refreshed with `scripts/refresh_customer_names.py`.
+## Data locations
 
-The Bronze notebook uses Auto Loader with a durable checkpoint and `availableNow`, so only newly discovered files are read. Its `foreachBatch` Delta merge uses `source_file + raw_payload` as an idempotency key. Silver carries `customer_name` forward, Gold exposes it in the transaction and customer-risk marts, and the fraud task incrementally merges alerts using `event_id + detection_rule`. Old alerts are preserved.
+- Landing files: `/Volumes/workspace/default/banking_landing/topic=bank-transactions`
+- Bronze: `banking_bronze.bronze_events`
+- Silver: `banking_silver.fact_transactions`
+- Transactions mart: `banking_gold.fact_transactions`
+- Customer risk mart: `banking_gold.customer_risk_summary`
+- Fraud history: `banking_gold.fact_fraud_alerts`
+- Recent fraud view: `banking_gold.fraud_dashboard_recent`
+- Consolidated dashboard activity: `banking_gold.dashboard_activity`
 
-The final dashboard task runs only after fraud detection and Gold marts succeed. It refreshes the published Banking Operations dashboard and is configured to send the dashboard snapshot to `rajhansraj2000@gmail.com` once per successful daily run at 10:00 AM IST.
+## Consistent customer IDs
 
-Live paths:
+Raw technical IDs remain stable in Bronze/Silver for deduplication. Every reporting-facing Gold, fraud, and dashboard table uses the same readable format:
 
-- Landing: `/Volumes/workspace/default/banking_landing/topic=bank-transactions`
-- Checkpoint root: `/Volumes/workspace/default/banking_landing/_checkpoints`
-- Bronze table: `banking_bronze.bronze_events`
+`<Indian_Name>_<raw_customer_id>`
 
-## Where generated data is stored
+Example: `Aditi_Sharma_CUST_0000001`.
 
-- Databricks raw files: `/Volumes/workspace/default/banking_landing/topic=bank-transactions`
-- Databricks Bronze: `banking_bronze.bronze_events`
-- Databricks Silver: `banking_silver.silver_transactions`
-- Databricks transactions mart: `banking_gold.fact_transactions`
-- Databricks customer-risk mart: `banking_gold.customer_risk_summary`
-- Databricks fraud history: `banking_gold.fact_fraud_alerts`
-- Local operational database: `data/banking.sqlite3`
-- Local landing files: `data/landing/`
+## Dashboard design
 
-The complete beginner-friendly code map is in `docs/PROJECT_GUIDE.md`.
+The consolidated dashboard should use `banking_gold.dashboard_activity` for transaction visuals and `banking_gold.fraud_dashboard_recent` for risk visuals. Both include `event_date`, `days_ago`, and the shared window flags:
 
-This scheduled Databricks demo path generates its own files automatically. The
-local Kafka simulator and landing bridge remain available when the source
-system is intended to run on the Windows machine.
+- `in_last_7_days`
+- `in_last_15_days`
+- `in_last_30_days`
+
+Apply one global date-window control to all visuals. Provide 7-day, 15-day, and 30-day choices. The fraud section must include the latest pipeline's highest-risk alerts, severity, score, customer name, formatted customer ID, amount, channel, and detection rule. See [docs/DASHBOARD_DESIGN.md](docs/DASHBOARD_DESIGN.md).
+
+## Copy this project
+
+1. Create a new GitHub repository and copy the files from this repository into it.
+2. In Databricks, create or select a workspace Volume and keep the landing path in the notebooks, or change the notebook widget defaults to your Volume path.
+3. Run [databricks/sql/00_create_schema.sql](databricks/sql/00_create_schema.sql).
+4. Upload the notebooks in `databricks/notebooks` and create the six-task job in the order documented in [databricks/README.md](databricks/README.md).
+5. Run one manual test, confirm all tasks succeed, and then enable the daily 10:00 AM IST schedule.
+6. Create the dashboard datasets from `banking_gold.dashboard_activity` and `banking_gold.fraud_dashboard_recent`, add the 7/15/30-day filter, publish it, and configure the dashboard email subscription.
+
+No local Kafka broker, Windows service, simulator, or local database is required. Databricks generates and processes the demo data end to end.
+
+## Requirements
+
+The notebooks run on a Databricks Runtime with Apache Spark and Delta Lake. Local Python/Kafka dependencies are intentionally not required. `requirements.txt` is kept only as a marker for deployment tooling.
+
+## Verification
+
+Run the daily job manually once after deployment. The final `dashboard_refresh` task must succeed after `fraud_detect` and `gold_marts`. Confirm that the dashboard shows formatted IDs and that the recent high-risk table contains alerts from the latest run.

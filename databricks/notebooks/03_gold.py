@@ -8,7 +8,7 @@ silver_table = dbutils.widgets.get("silver_table")
 gold_schema = dbutils.widgets.get("gold_schema")
 silver = spark.read.table(silver_table)
 fallback_names = array(*[lit(name) for name in ["Aarav Sharma", "Aditi Verma", "Arjun Mehta", "Ananya Patel", "Rohan Iyer", "Priya Nair", "Rahul Reddy", "Meera Menon", "Sahil Kapoor", "Kavya Joshi"]])
-customer_name_expr = coalesce(col("payload")["customer_name"], element_at(fallback_names, pmod(hash(col("customer_id")), lit(10)) + lit(1)))
+customer_name_expr = coalesce(col("payload")["customer_name"], element_at(fallback_names, (pmod(hash(col("customer_id")), lit(10)) + lit(1)).cast("int")))
 customer_display_id_expr = concat(regexp_replace(customer_name_expr, " ", "_"), lit("_"), col("customer_id"))
 
 transactions = silver.select("event_id", "transaction_id", customer_display_id_expr.alias("customer_id"), customer_name_expr.alias("customer_name"), "account_id", "event_time", "amount_paise", "status", "channel", "direction", "payload", "source_topic")
