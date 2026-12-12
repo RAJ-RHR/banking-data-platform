@@ -54,11 +54,17 @@ The default historical load has also been executed successfully: 50,000 customer
 The Databricks demo path is configured as an hourly serverless job in the
 Asia/Kolkata timezone:
 
-`generate_events -> bronze_ingest -> silver_transform -> gold_marts`
+`generate_events -> bronze_ingest -> silver_transform -> {fraud_detect, gold_marts} -> dashboard_refresh`
 
 Each scheduled run generates 700 synthetic events in the Databricks Volume
 landing path, then processes them through Bronze, Silver, and Gold. The
-Bronze notebook uses Auto Loader with a durable checkpoint and `availableNow`
+generator also adds five controlled fraud events per run so the fraud path can
+be validated continuously. `fraud_detect` scores the Silver records and uses
+an incremental Delta `MERGE` into `banking_gold.fact_fraud_alerts`, keyed by
+`event_id + detection_rule`; it never overwrites prior alerts. `gold_marts`
+refreshes the reporting tables without touching alert history, and the final
+`dashboard_refresh` task refreshes the published Banking Operations dashboard
+after both downstream tasks succeed. The Bronze notebook uses Auto Loader with a durable checkpoint and `availableNow`
 trigger, so only newly discovered files are read after the checkpoint is
 established. Its `foreachBatch` Delta merge uses `source_file + raw_payload`
 as an idempotency key, preventing duplicate inserts during retries or reruns.
