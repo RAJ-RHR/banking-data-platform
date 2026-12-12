@@ -71,9 +71,18 @@ With these defaults:
   approximately 42,000 events per real hour
   approximately 1,008,000 events per continuously running real day
 
-The hourly Databricks job processes the events; it does not generate the
-source events. Actual throughput can be slightly lower because of SQLite,
-Kafka, and machine overhead.
+The local simulator is a separate Windows process. The hourly Databricks demo
+job has its own `generate_events` task and creates 700 synthetic events per
+scheduled run before the Bronze/Silver/Gold tasks execute. At the configured
+hourly frequency, that is approximately 700 generated events per hour on the
+Databricks path. Actual local throughput can be slightly lower because of
+SQLite, Kafka, and machine overhead.
+
+The live Databricks run verified on 2026-12-12 generated files under:
+
+  /Volumes/workspace/default/banking_landing/topic=bank-transactions/
+
+partitioned by `event_date`, `event_hour`, and `run`.
 
 The controlled fraud demo creates 5 additional events when requested:
 4 failed attempts followed by 1 high-value successful transaction.
@@ -181,8 +190,17 @@ database/schema.sql
 8. DATABRICKS LAYERS
 --------------------
 databricks/notebooks/01_bronze.py
-  Reads the raw landing event contract and preserves source payloads,
-  metadata, event time, topic, partition, and offset.
+  Uses Auto Loader (`cloudFiles`) to read the raw landing path incrementally.
+  Its durable checkpoint is:
+
+    /Volumes/workspace/default/banking_landing/_checkpoints/
+    bronze-autoloader-checkpoint
+
+  The stream uses `availableNow=True`, so each scheduled job drains the files
+  that are available and stops. `foreachBatch` performs an idempotent Delta
+  merge into `banking_bronze.bronze_events` using `source_file` plus
+  `raw_payload` as the duplicate key. Existing table columns are preserved,
+  including `ingestion_timestamp`.
 
 databricks/notebooks/02_silver.py
   Parses and standardizes transaction data, applies typed columns, and
@@ -199,9 +217,11 @@ databricks/sql/reconciliation.sql
   Compares row counts across the processing layers and helps identify data
   loss or ingestion gaps.
 
-The Databricks workspace was configured with the banking_hourly_pipeline job.
-It runs hourly on the Asia/Kolkata timezone using serverless compute. The
-pipeline is intended to process the newly landed files on each run.
+The Databricks workspace was configured with the `banking_hourly_pipeline`
+job. It runs hourly on the Asia/Kolkata timezone using serverless compute and
+chains `generate_events -> bronze_ingest -> silver_transform -> gold_marts`.
+The latest end-to-end verification succeeded with run ID
+`827922627659810` (1m 17s total): all four tasks succeeded.
 
 
 9. FRAUD DETECTION AND ALERTS
@@ -328,15 +348,16 @@ It is intentionally a draft PR for review before merge.
 
 15. IMPORTANT LIMITATIONS / NEXT STEPS
 ---------------------------------------
-1. Start the local generator, publisher, and landing bridge when live data
-   is required; the Databricks hourly job does not start those local Windows
-   processes automatically.
+1. The local generator, publisher, and landing bridge still need to be started
+   when the local Windows/Kafka path is used. The Databricks demo path is
+   different: its scheduled `generate_events` task creates the files and the
+   remaining tasks process them automatically.
 2. Configure a durable cloud landing location if the local machine is not
    intended to remain online.
 3. Add GitHub Actions or Databricks Asset Bundles for automated deployment
    after the target workspace and secrets strategy are finalized.
 4. Configure production secrets through a secret manager; do not put them in
-   .env, notebooks, or GitHub.
+   `.env`, notebooks, or GitHub.
 5. Review the draft PR, then mark it ready and merge it when satisfied.
 
 
