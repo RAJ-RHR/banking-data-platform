@@ -86,4 +86,3 @@ envelope = F.struct(
     .text(output_path))
 
 print(f"Generated {events_per_run} events, including 5 controlled fraud events, at {output_path}")
-

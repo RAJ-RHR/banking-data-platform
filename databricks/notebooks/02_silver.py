@@ -63,4 +63,3 @@ clean.write.format("delta").mode("append").option("mergeSchema", "true").saveAsT
 rejected.write.format("delta").mode("append").option("mergeSchema", "true").saveAsTable(quarantine_table)
 
 print(f"Incremental silver load completed: {clean.count()} new events; quarantined: {rejected.count()}")
-
