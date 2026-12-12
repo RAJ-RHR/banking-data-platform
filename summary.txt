@@ -340,10 +340,11 @@ Feature branch:
   codex/real-time-banking-platform
 
 Pull request:
-  https://github.com/RAJ-RHR/banking-data-platform/pull/1
+  https://github.com/RAJ-RHR/banking-data-platform/pull/2
 
-The pull request contains the complete project and this summary file.
-It is intentionally a draft PR for review before merge.
+The pull request contains the incremental-load implementation, updated
+documentation, and this summary file. It is intentionally a draft PR for
+review before merge. PR #1 was the original project PR and is already merged.
 
 
 15. IMPORTANT LIMITATIONS / NEXT STEPS
