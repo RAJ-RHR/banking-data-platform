@@ -23,11 +23,15 @@ customer_name_expr = F.coalesce(
     F.col("payload")["customer_name"],
     F.element_at(fallback_names, (F.pmod(F.hash(F.col("customer_id")), F.lit(10)) + F.lit(1)).cast("int")),
 )
-normalized_customer_id_expr = F.regexp_replace(F.col("customer_id"), "(?i)_CUS_", "_CUST_")
-customer_display_id_expr = F.concat(
-    F.regexp_replace(customer_name_expr, " ", "_"),
-    F.lit("_"),
-    normalized_customer_id_expr,
+normalized_customer_id_expr = F.regexp_replace(F.regexp_replace(F.col("customer_id"), "^_+", ""), "(?i)CUS_", "CUST_")
+customer_display_id_expr = F.regexp_replace(
+    F.concat(
+        F.regexp_replace(customer_name_expr, " ", "_"),
+        F.lit("_"),
+        normalized_customer_id_expr,
+    ),
+    "__CUST_",
+    "_CUST_",
 )
 risk_score = (
     F.when(F.col("amount_paise") >= 1000000, F.lit(75)).otherwise(F.lit(0))
@@ -99,8 +103,8 @@ spark.sql(f"""
 
 spark.sql(f"""
     UPDATE {alert_table}
-    SET customer_id = regexp_replace(customer_id, '(?i)_CUS_', '_CUST_')
-    WHERE customer_id RLIKE '(?i)_CUS_'
+    SET customer_id = regexp_replace(regexp_replace(regexp_replace(customer_id, '^_+', ''), '(?i)CUS_', 'CUST_'), '__CUST_', '_CUST_')
+    WHERE customer_id RLIKE '(?i)(^_+|CUS_|__CUST_)'
 """)
 
 # Dashboard-ready fraud model: latest pipeline's high-risk alerts plus date
