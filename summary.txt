@@ -208,7 +208,17 @@ databricks/notebooks/02_silver.py
 
 databricks/notebooks/03_gold.py
   Builds fact_transactions, daily_transaction_summary, and customer-level
-  risk/aggregation outputs for reporting and fraud analysis.
+  risk/aggregation outputs for reporting. It deliberately does not overwrite
+  the fraud-alert table.
+
+databricks/notebooks/04_fraud_detect.py
+  Scores Silver transactions using amount and payload signals, then performs
+  an incremental Delta MERGE into banking_gold.fact_fraud_alerts using
+  event_id plus detection_rule as the idempotency key.
+
+databricks/notebooks/00_generate_demo_events.py
+  Generates 700 events per hourly run in the Volume landing path and adds five
+  controlled fraud events so alert detection remains testable.
 
 databricks/sql/00_create_schema.sql
   Creates the banking_bronze, banking_silver, and banking_gold schemas.
@@ -219,9 +229,14 @@ databricks/sql/reconciliation.sql
 
 The Databricks workspace was configured with the `banking_hourly_pipeline`
 job. It runs hourly on the Asia/Kolkata timezone using serverless compute and
-chains `generate_events -> bronze_ingest -> silver_transform -> gold_marts`.
+uses the DAG `generate_events -> bronze_ingest -> silver_transform ->
+{fraud_detect, gold_marts} -> dashboard_refresh`. The final dashboard task is
+configured against the published Banking Operations dashboard and depends on
+both fraud detection and Gold completion.
+
 The latest end-to-end verification succeeded with run ID
-`827922627659810` (1m 17s total): all four tasks succeeded.
+`79465551502414` (1m 48s total): all six tasks succeeded, including the
+incremental fraud merge and dashboard refresh.
 
 
 9. FRAUD DETECTION AND ALERTS
@@ -240,6 +255,9 @@ alerts/notifier.py
 The controlled fraud demo is useful for validating failed-attempt bursts,
 new-device activity, unusual location, new beneficiary, and rapid balance
 depletion signals.
+
+The dashboard refresh is automatic after every successful pipeline run, so
+new Gold metrics and newly inserted fraud alerts become visible together.
 
 
 10. MONITORING AND POWER BI
