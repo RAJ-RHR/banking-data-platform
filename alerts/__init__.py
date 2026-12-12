@@ -1,0 +1,1 @@
+"""Fraud alert notification components."""
