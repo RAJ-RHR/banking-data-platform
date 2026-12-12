@@ -1,5 +1,5 @@
 # Databricks notebook source
-from pyspark.sql.functions import avg, col, count, date_format, sum as spark_sum
+from pyspark.sql.functions import array, avg, coalesce, col, count, date_format, element_at, hash, lit, pmod, sum as spark_sum
 
 dbutils.widgets.text("silver_table", "banking_silver.fact_transactions", "Silver table")
 dbutils.widgets.text("gold_schema", "banking_gold", "Gold schema")
@@ -7,8 +7,10 @@ dbutils.widgets.text("gold_schema", "banking_gold", "Gold schema")
 silver_table = dbutils.widgets.get("silver_table")
 gold_schema = dbutils.widgets.get("gold_schema")
 silver = spark.read.table(silver_table)
+fallback_names = array(*[lit(name) for name in ["Aarav Sharma", "Aditi Verma", "Arjun Mehta", "Ananya Patel", "Rohan Iyer", "Priya Nair", "Rahul Reddy", "Meera Menon", "Sahil Kapoor", "Kavya Joshi"]])
+customer_name_expr = coalesce(col("payload")["customer_name"], element_at(fallback_names, pmod(hash(col("customer_id")), lit(10)) + lit(1)))
 
-transactions = silver.select("event_id", "transaction_id", "customer_id", "account_id", "event_time", "amount_paise", "status", "channel", "direction", "payload", "source_topic")
+transactions = silver.select("event_id", "transaction_id", "customer_id", customer_name_expr.alias("customer_name"), "account_id", "event_time", "amount_paise", "status", "channel", "direction", "payload", "source_topic")
 transactions.createOrReplaceTempView("silver_transactions")
 
 fact_transactions = (transactions
@@ -18,13 +20,12 @@ fact_transactions.write.format("delta").mode("overwrite").option("overwriteSchem
 
 # Fraud alerts are produced by 04_fraud_detect.py with an incremental Delta MERGE.
 # Keeping alert writes in a separate task prevents this Gold refresh from
-# overwriting alert history on every hourly run.
+# overwriting alert history on every scheduled run.
 
 (fact_transactions.groupBy("event_date", "channel")
     .agg(count("transaction_id").alias("transaction_count"), spark_sum("amount_inr").alias("transaction_value_inr"))
     .write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{gold_schema}.daily_transaction_summary"))
 
-(fact_transactions.groupBy("customer_id")
+(fact_transactions.groupBy("customer_id", "customer_name")
     .agg(count("transaction_id").alias("transaction_count"), spark_sum("amount_inr").alias("transaction_value_inr"), avg("amount_inr").alias("avg_transaction_value_inr"))
     .write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{gold_schema}.customer_risk_summary"))
-

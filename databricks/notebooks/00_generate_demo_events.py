@@ -26,14 +26,17 @@ run_hour = datetime.now(timezone.utc).strftime("%H")
 output_path = f"{landing_path.rstrip('/')}/topic=bank-transactions/event_date={run_date}/event_hour={run_hour}/run={run_id}"
 
 events = spark.range(events_per_run).withColumnRenamed("id", "event_number")
+customer_first_names = ["Aarav", "Aditi", "Aditya", "Ananya", "Anika", "Arjun", "Diya", "Ishaan", "Kavya", "Kiran", "Meera", "Nandini", "Neha", "Nikhil", "Pooja", "Pranav", "Rahul", "Riya", "Rohan", "Saanvi", "Sahil", "Shreya", "Siddharth", "Tanvi", "Varun", "Vedant", "Vikram", "Yash", "Zoya", "Anil", "Deepak", "Isha"]
+customer_last_names = ["Sharma", "Verma", "Mehta", "Patel", "Iyer", "Nair", "Reddy", "Menon", "Kapoor", "Malhotra", "Bhatia", "Chopra", "Joshi", "Kulkarni", "Deshmukh", "Mishra", "Tiwari", "Agarwal", "Gupta", "Singh", "Khan", "Das", "Chatterjee", "Banerjee", "Rao", "Pillai", "Shah", "Saxena", "Sinha", "Ghosh", "Naidu"]
 events = (
     events
     .withColumn("event_id", F.concat(F.lit("EVT_"), F.lit(run_id), F.lit("_"), F.col("event_number")))
     .withColumn("transaction_id", F.concat(F.lit("DBX_TX_"), F.lit(run_id), F.lit("_"), F.col("event_number")))
     .withColumn("account_id", F.concat(F.lit("ACC_"), (F.col("event_number") % 65000).cast("string")))
     .withColumn("customer_id", F.concat(F.lit("CUST_"), (F.col("event_number") % 50000).cast("string")))
+    .withColumn("customer_name", F.concat(F.array(*[F.lit(name) for name in customer_first_names])[F.col("event_number") % len(customer_first_names)], F.lit(" "), F.array(*[F.lit(name) for name in customer_last_names])[(F.col("event_number") / len(customer_first_names)).cast("long") % len(customer_last_names)]))
     .withColumn("event_time", F.date_format(F.current_timestamp(), "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"))
-    .withColumn("amount_paise", F.when(F.col("event_number") == 4, F.lit(1250000)).otherwise((F.col("event_number") % 250000) + 1000))
+    .withColumn("amount_paise", F.when(F.col("event_number") < 5, F.lit(1250000)).otherwise((F.col("event_number") % 250000) + 1000))
     .withColumn("status", F.when(F.col("event_number") < 4, F.lit("FAILED")).otherwise(F.lit("SUCCESS")))
     .withColumn("channel", F.when((F.col("event_number") % 2) == 0, F.lit("UPI")).otherwise(F.lit("CARD")))
     .withColumn("direction", F.lit("DEBIT"))
@@ -48,6 +51,7 @@ payload = F.struct(
     F.col("transaction_id").alias("transaction_id"),
     F.col("account_id").alias("account_id"),
     F.col("customer_id").alias("customer_id"),
+    F.col("customer_name").alias("customer_name"),
     F.lit("INR").alias("currency"),
     F.col("amount_paise").cast("string").alias("amount_paise"),
     F.col("status").alias("status"),
@@ -78,4 +82,3 @@ envelope = F.struct(
     .text(output_path))
 
 print(f"Generated {events_per_run} events, including 5 controlled fraud events, at {output_path}")
-

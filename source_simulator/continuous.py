@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 
 from .config import settings
+from .customer_names import customer_name
 from .database import connect, initialize_schema, insert_outbox, transaction
 from .events import make_event, utc_now
 
@@ -22,6 +23,8 @@ class Simulator:
         self.rng = random.Random(seed)
         self.running = True
         self.accounts = [dict(row) for row in self.conn.execute("SELECT account_id, customer_id, balance_paise FROM accounts WHERE status='ACTIVE'")]
+        for account in self.accounts:
+            account["customer_name"] = customer_name(account["customer_id"])
         self.beneficiaries = [row[0] for row in self.conn.execute("SELECT beneficiary_id FROM beneficiaries WHERE status='ACTIVE'")]
         if not self.accounts:
             raise RuntimeError("No active accounts found. Run generate_historical.py first.")
@@ -44,6 +47,7 @@ class Simulator:
             "transaction_id": tx_id,
             "account_id": account["account_id"],
             "customer_id": account["customer_id"],
+            "customer_name": account["customer_name"],
             "beneficiary_id": self.rng.choice(self.beneficiaries) if self.beneficiaries and channel in ("UPI", "NEFT", "IMPS") else None,
             "transaction_type": "TRANSFER" if channel in ("UPI", "NEFT", "RTGS", "IMPS") else channel,
             "channel": channel,

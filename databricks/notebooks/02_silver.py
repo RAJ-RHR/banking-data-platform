@@ -37,6 +37,7 @@ normalized = (silver
     .withColumn("transaction_id", col("payload")["transaction_id"])
     .withColumn("account_id", col("payload")["account_id"])
     .withColumn("customer_id", col("payload")["customer_id"])
+    .withColumn("customer_name", col("payload")["customer_name"])
     .withColumn("amount_paise", col("payload")["amount_paise"].cast("long"))
     .withColumn("status", col("payload")["status"])
     .withColumn("channel", col("payload")["channel"])
@@ -45,7 +46,7 @@ normalized = (silver
 
 def write_batch(batch_df, batch_id):
     clean = batch_df.filter(col("event_id").isNotNull() & col("transaction_id").isNotNull() & col("account_id").isNotNull() & col("customer_id").isNotNull() & (col("amount_paise") > 0)).dropDuplicates(["event_id"])
-    clean.write.format("delta").mode("append").saveAsTable(silver_table)
+    clean.write.format("delta").mode("append").option("mergeSchema", "true").saveAsTable(silver_table)
     rejected_batch = batch_df.filter(col("event_id").isNull() | col("payload").isNull() | col("event_time").isNull()) \
         .withColumn("rejection_reason", lit("missing event identity, payload, or event timestamp")) \
         .withColumn("quarantined_at", current_timestamp())
