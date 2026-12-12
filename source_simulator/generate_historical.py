@@ -7,9 +7,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
-from faker import Faker
-
 from .config import settings
+from .customer_names import customer_name
 from .database import connect, initialize_schema
 
 
@@ -46,8 +45,6 @@ def batches(items: Iterable[tuple], size: int = 5000):
 
 def generate(args: argparse.Namespace) -> dict[str, int]:
     rng = random.Random(args.seed)
-    fake = Faker("en_IN")
-    Faker.seed(args.seed)
     conn = connect(args.db)
     initialize_schema(conn)
     now = datetime.now(timezone.utc)
@@ -69,7 +66,7 @@ def generate(args: argparse.Namespace) -> dict[str, int]:
         customer_id = f"CUS_{i + 1:07d}"
         customer_ids.append(customer_id)
         created = now - timedelta(days=rng.randint(10, 2500))
-        customer_rows.append((customer_id, f"{fake.first_name()} {fake.last_name()}", f"{customer_id.lower()}@synthetic.example", f"+91{rng.randint(6000000000, 9999999999)}", (now - timedelta(days=rng.randint(18 * 365, 70 * 365))).date().isoformat(), rng.choices(["LOW", "MEDIUM", "HIGH"], weights=[75, 20, 5])[0], iso(created), iso(now)))
+        customer_rows.append((customer_id, customer_name(customer_id), f"{customer_id.lower()}@synthetic.example", f"+91{rng.randint(6000000000, 9999999999)}", (now - timedelta(days=rng.randint(18 * 365, 70 * 365))).date().isoformat(), rng.choices(["LOW", "MEDIUM", "HIGH"], weights=[75, 20, 5])[0], iso(created), iso(now)))
         if len(customer_rows) >= 5000:
             conn.executemany("INSERT OR IGNORE INTO customers VALUES (?,?,?,?,?,?,?,?)", customer_rows)
             customer_rows.clear()

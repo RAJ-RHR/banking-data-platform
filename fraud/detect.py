@@ -43,7 +43,7 @@ def detect_from_landing(db_path: str, landing_root: Path, queue_path: Path, min_
                     if not inserted:
                         continue
                     alerts_created += 1
-                    delivery = send_alert({"alert_id": alert_id, "transaction_id": alert.transaction_id, "customer_id": alert.customer_id, "account_id": alert.account_id, "amount_paise": int(payload.get("amount_paise", 0)), "risk_score": alert.risk_score, "severity": alert.severity, "reason": alert.reason}, queue_path, min_score)
+                    delivery = send_alert({"alert_id": alert_id, "transaction_id": alert.transaction_id, "customer_id": alert.customer_id, "customer_name": payload.get("customer_name"), "account_id": alert.account_id, "amount_paise": int(payload.get("amount_paise", 0)), "risk_score": alert.risk_score, "severity": alert.severity, "reason": alert.reason}, queue_path, min_score)
                     if delivery in {"queued", "sent", "failed"}:
                         with transaction(conn):
                             conn.execute("INSERT OR REPLACE INTO notification_history(alert_id,delivery_status,attempted_at,error_message) VALUES (?,?,?,?)", (alert_id, delivery.upper(), datetime.now(timezone.utc).isoformat(timespec="milliseconds"), None if delivery != "failed" else "SMTP delivery failed; see queue log"))

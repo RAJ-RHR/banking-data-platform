@@ -7,6 +7,7 @@ from fraud.rules import evaluate_transaction
 from source_simulator.continuous import Simulator
 from source_simulator.database import connect, initialize_schema
 from source_simulator.generate_historical import generate
+from source_simulator.customer_names import customer_name
 
 
 def test_schema_initializes(tmp_path):
@@ -16,6 +17,13 @@ def test_schema_initializes(tmp_path):
     tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"customers", "accounts", "transactions", "event_outbox"}.issubset(tables)
     conn.close()
+
+
+def test_customer_names_are_deterministic_and_human_readable():
+    first = customer_name("CUS_0000001")
+    assert first == customer_name("CUS_0000001")
+    assert len(first.split()) == 2
+    assert first.split()[1] in {"Sharma", "Verma", "Mehta", "Patel", "Iyer", "Nair", "Reddy", "Menon", "Kapoor", "Malhotra", "Bhatia", "Chopra", "Joshi", "Kulkarni", "Deshmukh", "Mishra", "Tiwari", "Agarwal", "Gupta", "Singh", "Khan", "Das", "Chatterjee", "Banerjee", "Rao", "Pillai", "Shah", "Saxena", "Sinha", "Ghosh", "Naidu"}
 
 
 def test_small_historical_load_is_referentially_intact(tmp_path):
