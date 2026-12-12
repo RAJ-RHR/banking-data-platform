@@ -1,0 +1,13 @@
+.venv/
+.tools/
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+logs/*.log
+data/*
+!data/.gitkeep
+*.delta/
+*.parquet
+*.csv
