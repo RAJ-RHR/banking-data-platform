@@ -48,3 +48,28 @@ See `docs/SETUP.md` for the executable setup path and `docs/ARCHITECTURE.md` for
 The implemented local path has been smoke-tested with a small synthetic dataset: SQLite source state -> Kafka 4.4.0 KRaft -> 8 landed NDJSON events -> 11 idempotent fraud alerts -> reconciliation `PASS`. Run the full suite with `.\.venv\Scripts\python.exe -m pytest -q`.
 
 The default historical load has also been executed successfully: 50,000 customers, 65,000 accounts, 500,000 transactions, 30,000 cards, 10,000 loans, 80,000 beneficiaries, 100 branches, and 50,000 KYC records. SQLite foreign-key checks returned zero violations and zero negative balances; the database is approximately 172 MB.
+
+## Automated Databricks pipeline
+
+The Databricks demo path is configured as an hourly serverless job in the
+Asia/Kolkata timezone:
+
+`generate_events -> bronze_ingest -> silver_transform -> gold_marts`
+
+Each scheduled run generates 700 synthetic events in the Databricks Volume
+landing path, then processes them through Bronze, Silver, and Gold. The
+Bronze notebook uses Auto Loader with a durable checkpoint and `availableNow`
+trigger, so only newly discovered files are read after the checkpoint is
+established. Its `foreachBatch` Delta merge uses `source_file + raw_payload`
+as an idempotency key, preventing duplicate inserts during retries or reruns.
+
+Live paths:
+
+- Landing: `/Volumes/workspace/default/banking_landing/topic=bank-transactions`
+- Checkpoint root: `/Volumes/workspace/default/banking_landing/_checkpoints`
+- Bronze table: `banking_bronze.bronze_events`
+
+This scheduled Databricks demo path generates its own files automatically. The
+local Kafka simulator and landing bridge remain available when the source
+system is intended to run on the Windows machine.
+
